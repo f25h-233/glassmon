@@ -1,0 +1,31 @@
+# ── Python ────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.python-version
+
+# ── Build artifacts ───────────────────────────────
+build/
+dist/
+*.spec
+
+# ── App runtime (user-specific) ──────────────────
+*.log
+logs/
+
+# ── IDE / editor ──────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── Local dev tooling (not part of the app) ──────
+.nezha/
+
+# ── Windows ───────────────────────────────────────
+Thumbs.db
+Desktop.ini

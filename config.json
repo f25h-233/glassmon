@@ -1,0 +1,27 @@
+{
+  "window": {
+    "opacity": 0.88,
+    "position_x": null,
+    "position_y": null,
+    "width": 320,
+    "collapsed_sections": []
+  },
+  "monitor": {
+    "cpu_poll_interval": 1.0,
+    "gpu_poll_interval": 1.0,
+    "memory_poll_interval": 2.0,
+    "network_poll_interval": 1.0,
+    "temp_poll_interval": 3.0,
+    "disk_poll_interval": 10.0,
+    "per_process_network_interval": 3
+  },
+  "display": {
+    "show_per_process_network": true,
+    "per_process_top_n": 5,
+    "temperature_unit": "celsius"
+  },
+  "startup": {
+    "auto_start": false,
+    "start_minimized": true
+  }
+}
