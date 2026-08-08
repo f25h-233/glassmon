@@ -47,6 +47,13 @@ python main.py                # normal launch
 python main.py --minimized    # start hidden in the system tray
 ```
 
+**Or just double-click a launcher** — both check Python and install missing
+dependencies automatically, then launch the app. Extra arguments are passed
+through:
+
+- `start.bat` — GUI only, no console window (runs via `pythonw`)
+- `[dev]start.bat` — frontend + console window, logs stream to the terminal
+
 > **Optional:** drop `LibreHardwareMonitorLib.dll` into `app/libs/` for more
 > accurate CPU/disk temperature readings via pythonnet.
 

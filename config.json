@@ -22,6 +22,6 @@
   },
   "startup": {
     "auto_start": false,
-    "start_minimized": true
+    "start_minimized": false
   }
 }

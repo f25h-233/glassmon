@@ -29,7 +29,7 @@ def get_startup_target() -> str:
 
     vbs_content = (
         f'CreateObject("WScript.Shell").Run '
-        f'""{pythonw}" "{main_script}" --minimized", 0, False'
+        f'"""{pythonw}"" ""{main_script}"" --minimized", 0, False'
     )
     try:
         existing = ""

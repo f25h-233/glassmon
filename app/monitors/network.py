@@ -162,6 +162,7 @@ class NetworkCollector(BaseCollector):
         self._prev_time = 0.0
         self._proc_interval = per_process_interval
         self._proc_counter = 0
+        self._processes: list[ProcessNetEntry] = []
         self._name_cache: dict[int, str] = {}
         self._name_cache_time = 0.0
 
@@ -243,18 +244,18 @@ class NetworkCollector(BaseCollector):
         except Exception:
             pass
 
-        # Per-process polling (less frequent)
-        processes: list[ProcessNetEntry] = []
+        # Per-process polling (less frequent); keep last result between polls
+        # so the process list doesn't flicker on the GUI
         self._proc_counter += 1
         if self._proc_counter >= self._proc_interval:
             self._proc_counter = 0
             try:
-                processes = self._get_per_process_network()
+                self._processes = self._get_per_process_network()
             except Exception as e:
                 logger.debug(f"Per-process network failed: {e}")
 
         self.store.update_network(NetworkSnapshot(
             total_down_bps=max(0, down_bps),
             total_up_bps=max(0, up_bps),
-            processes=processes,
+            processes=self._processes,
         ))
