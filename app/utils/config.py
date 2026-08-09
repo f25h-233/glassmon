@@ -48,11 +48,17 @@ class StartupConfig:
 
 
 @dataclass
+class AppearanceConfig:
+    theme: str = "dark"
+
+
+@dataclass
 class AppConfig:
     window: WindowConfig = field(default_factory=WindowConfig)
     monitor: MonitorConfig = field(default_factory=MonitorConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
+    appearance: AppearanceConfig = field(default_factory=AppearanceConfig)
 
 
 class ConfigManager:
@@ -90,6 +96,7 @@ class ConfigManager:
         monitor_data = data.get("monitor", {})
         display_data = data.get("display", {})
         startup_data = data.get("startup", {})
+        appearance_data = data.get("appearance", {})
 
         return AppConfig(
             window=WindowConfig(
@@ -117,6 +124,9 @@ class ConfigManager:
                 auto_start=startup_data.get("auto_start", False),
                 start_minimized=startup_data.get("start_minimized", True),
             ),
+            appearance=AppearanceConfig(
+                theme=appearance_data.get("theme", "dark"),
+            ),
         )
 
     def _load(self) -> None:
@@ -143,6 +153,7 @@ class ConfigManager:
                 "monitor": asdict(self.config.monitor),
                 "display": asdict(self.config.display),
                 "startup": asdict(self.config.startup),
+                "appearance": asdict(self.config.appearance),
             }
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)

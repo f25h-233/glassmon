@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QSystemTrayIcon, QMenu, QApplication
 from PySide6.QtGui import QIcon, QAction, QPixmap, QPainter, QColor, QFont
 from PySide6.QtCore import QTimer
 
+from app.gui.themes import active_theme
 from app.utils.startup import set_auto_start, is_auto_start_enabled
 
 logger = logging.getLogger(__name__)
@@ -12,6 +13,9 @@ logger = logging.getLogger(__name__)
 
 def _create_tray_icon() -> QIcon:
     """Generate a simple colored-square icon for the system tray."""
+    colors = active_theme().colors
+    font_ui = active_theme().font_ui
+
     pixmap = QPixmap(32, 32)
     pixmap.fill(QColor(0, 0, 0, 0))  # transparent
 
@@ -19,13 +23,13 @@ def _create_tray_icon() -> QIcon:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
     # Draw a rounded dark square
-    painter.setBrush(QColor("#1A1A24"))
-    painter.setPen(QColor("#444466"))
+    painter.setBrush(QColor(colors.bg_dark))
+    painter.setPen(QColor(colors.border_strong))
     painter.drawRoundedRect(2, 2, 28, 28, 6, 6)
 
     # Draw "M" text
-    painter.setPen(QColor("#00BCD4"))
-    font = QFont("Microsoft YaHei", 14, QFont.Weight.Bold)
+    painter.setPen(QColor(colors.cpu))
+    font = QFont(font_ui, 14, QFont.Weight.Bold)
     painter.setFont(font)
     painter.drawText(pixmap.rect(), 0x84, "M")  # AlignCenter
 

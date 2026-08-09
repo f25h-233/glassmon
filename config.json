@@ -23,5 +23,8 @@
   "startup": {
     "auto_start": false,
     "start_minimized": false
+  },
+  "appearance": {
+    "theme": "dark"
   }
 }

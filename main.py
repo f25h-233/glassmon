@@ -68,7 +68,7 @@ def main() -> int:
     logger.info("Data collectors started")
 
     # Create main window
-    window = MonitorWindow(store, config.window)
+    window = MonitorWindow(store, config.window, config.appearance.theme)
 
     # Create system tray
     tray = TrayManager(window)

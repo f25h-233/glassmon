@@ -3,20 +3,15 @@
 from PySide6.QtWidgets import QWidget, QLabel, QHBoxLayout, QVBoxLayout
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import (
-    QPainter, QColor, QPen, QBrush, QLinearGradient, QPainterPath,
-    QFont, QFontDatabase,
+    QPainter, QColor, QLinearGradient, QPainterPath, QFont,
 )
 
-from app.gui.styles import (
-    COLOR_CPU, COLOR_GPU, COLOR_MEMORY, COLOR_NETWORK, COLOR_DISK,
-    COLOR_NET_DOWN, COLOR_NET_UP, COLOR_TEMP_LOW, COLOR_TEMP_MID, COLOR_TEMP_HIGH,
-    BG_MID, BG_LIGHT, BG_DARK, TEXT_PRIMARY, TEXT_SECONDARY, TEXT_DIM,
-)
+from app.gui.themes import active_theme
 
 
 def _get_mono_font(size: int = 10, bold: bool = False) -> QFont:
     """Get a monospace font with fallbacks."""
-    font = QFont("Consolas", size)
+    font = QFont(active_theme().font_mono, size)
     font.setStyleHint(QFont.StyleHint.Monospace)
     if bold:
         font.setBold(True)
@@ -25,7 +20,7 @@ def _get_mono_font(size: int = 10, bold: bool = False) -> QFont:
 
 def _get_ui_font(size: int = 10, bold: bool = False) -> QFont:
     """Get a UI font with CJK support."""
-    font = QFont("Microsoft YaHei", size)
+    font = QFont(active_theme().font_ui, size)
     font.setStyleHint(QFont.StyleHint.SansSerif)
     if bold:
         font.setBold(True)
@@ -34,13 +29,14 @@ def _get_ui_font(size: int = 10, bold: bool = False) -> QFont:
 
 def temp_color(celsius: float | None) -> str:
     """Return a color string for a temperature value."""
+    colors = active_theme().colors
     if celsius is None:
-        return TEXT_DIM
+        return colors.text_dim
     if celsius < 50:
-        return COLOR_TEMP_LOW
+        return colors.temp_low
     if celsius < 75:
-        return COLOR_TEMP_MID
-    return COLOR_TEMP_HIGH
+        return colors.temp_mid
+    return colors.temp_high
 
 
 def format_bytes_per_sec(bps: float) -> str:
@@ -55,14 +51,94 @@ def format_bytes_per_sec(bps: float) -> str:
         return f"{bps / (1024 ** 3):.2f} GB/s"
 
 
+def _paint_bar(p: QPainter, w: int, h: int, value: float,
+               color: QColor, text: str) -> None:
+    """Paint one gauge bar in the active theme's chosen shape.
+
+    Shared by GaugeBar and VramBar so every theme's art direction
+    applies uniformly. Shapes: pill / rect / segmented / glow / none.
+    """
+    theme = active_theme()
+    colors = theme.colors
+    parts = theme.parts
+    shape = parts.gauge_shape
+    y = (p.device().height() - h) / 2
+    r = h / 2
+
+    if shape == "none":
+        p.setFont(_get_mono_font(11, bold=True))
+        p.setPen(QColor(colors.text_primary))
+        p.drawText(QRectF(0, 0, w, p.device().height()),
+                   Qt.AlignmentFlag.AlignCenter, text)
+        return
+
+    # Background track
+    if parts.gauge_track:
+        track_path = QPainterPath()
+        track_path.addRoundedRect(QRectF(0, y, w, h), r, r)
+        p.fillPath(track_path, QColor(colors.bg_light))
+
+    fill_w = max(0.0, (w - 4) * value / 100.0)
+    if fill_w > 0:
+        if shape == "segmented":
+            n = 10
+            gap = 2
+            seg_w = (w - 4 - (n - 1) * gap) / n
+            filled = round(n * value / 100.0)
+            for i in range(n):
+                seg = QRectF(2 + i * (seg_w + gap), y + 1, seg_w, h - 2)
+                if i < filled:
+                    p.fillRect(seg, color)
+                elif parts.gauge_track:
+                    p.fillRect(seg, QColor(colors.bg_light))
+                else:
+                    p.fillRect(seg, QColor(colors.border))
+        elif shape == "rect":
+            fill = QRectF(2, y + 1, fill_w, h - 2)
+            p.fillRect(fill, color)
+            # crisp top highlight edge
+            hi = QColor(color.lighter(160))
+            p.fillRect(QRectF(2, y + 1, fill_w, 2), hi)
+        elif shape == "glow":
+            slim_h = max(3, h * 0.45)
+            slim_y = (p.device().height() - slim_h) / 2
+            halo_a = QColor(color)
+            halo_a.setAlpha(45)
+            halo_b = QColor(color)
+            halo_b.setAlpha(22)
+            p.fillRect(QRectF(2, slim_y - 5, fill_w, slim_h + 10), halo_b)
+            p.fillRect(QRectF(2, slim_y - 2, fill_w, slim_h + 4), halo_a)
+            p.fillRect(QRectF(2, slim_y, fill_w, slim_h), color)
+        else:  # pill — the classic rounded gradient capsule
+            gradient = QLinearGradient(0, 0, w, 0)
+            gradient.setColorAt(0, color)
+            gradient.setColorAt(1, color.lighter(130))
+            fill_path = QPainterPath()
+            if fill_w > r * 2:
+                fill_path.addRoundedRect(QRectF(2, y + 2, fill_w, h - 4), r - 2, r - 2)
+            else:
+                fill_path.addRoundedRect(QRectF(2, y + 2, fill_w, h - 4), 2, 2)
+            p.fillPath(fill_path, gradient)
+
+    # Value text
+    if parts.gauge_text != "none":
+        p.setFont(_get_mono_font(9))
+        p.setPen(QColor(colors.text_primary))
+        rect = QRectF(0, 0, w, p.device().height())
+        if parts.gauge_text == "right":
+            p.drawText(rect, Qt.AlignmentFlag.AlignRight
+                       | Qt.AlignmentFlag.AlignVCenter, text + "  ")
+        else:
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+
+
 class GaugeBar(QWidget):
     """A minimal horizontal gauge bar with percentage overlay."""
 
-    def __init__(self, color: str = COLOR_CPU, height: int = 12, parent=None) -> None:
+    def __init__(self, color: str = "#00BCD4", height: int = 12, parent=None) -> None:
         super().__init__(parent)
         self._value: float = 0.0  # 0-100
         self._color = QColor(color)
-        self._bg_color = QColor(BG_LIGHT)
         self._h = height
         self.setFixedHeight(height + 4)
         self.setMinimumWidth(60)
@@ -79,36 +155,8 @@ class GaugeBar(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        w = self.width()
-        h = self._h
-        y = (self.height() - h) / 2
-        r = h / 2
-
-        # Background track
-        track_path = QPainterPath()
-        track_path.addRoundedRect(QRectF(0, y, w, h), r, r)
-        p.fillPath(track_path, self._bg_color)
-
-        # Fill bar
-        fill_w = max(0, (w - 4) * self._value / 100.0)
-        if fill_w > 0:
-            gradient = QLinearGradient(0, 0, w, 0)
-            gradient.setColorAt(0, self._color)
-            gradient.setColorAt(1, self._color.lighter(130))
-            fill_path = QPainterPath()
-            if fill_w > r * 2:
-                fill_path.addRoundedRect(QRectF(2, y + 2, fill_w, h - 4), r - 2, r - 2)
-            else:
-                fill_path.addRoundedRect(QRectF(2, y + 2, fill_w, h - 4), 2, 2)
-            p.fillPath(fill_path, gradient)
-
-        # Percentage text
-        p.setFont(_get_mono_font(9))
-        p.setPen(QColor(TEXT_PRIMARY))
-        p.drawText(QRectF(0, 0, w, self.height()), Qt.AlignmentFlag.AlignCenter,
-                   f"{self._value:.0f}%")
-
+        _paint_bar(p, self.width(), self._h, self._value,
+                   self._color, f"{self._value:.0f}%")
         p.end()
 
 
@@ -134,36 +182,12 @@ class VramBar(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        w = self.width()
-        h = 12
-        y = (self.height() - h) / 2
-        r = h / 2
         pct = min(100.0, self._used_mb / self._total_mb * 100)
-
-        # Background
-        track_path = QPainterPath()
-        track_path.addRoundedRect(QRectF(0, y, w, h), r, r)
-        p.fillPath(track_path, QColor(BG_LIGHT))
-
-        # Fill
-        fill_w = max(0, (w - 4) * pct / 100.0)
-        if fill_w > 0:
-            color = QColor(COLOR_GPU)
-            gradient = QLinearGradient(0, 0, w, 0)
-            gradient.setColorAt(0, color)
-            gradient.setColorAt(1, color.lighter(130))
-            fill_path = QPainterPath()
-            fill_path.addRoundedRect(QRectF(2, y + 2, fill_w, h - 4), r - 2, r - 2)
-            p.fillPath(fill_path, gradient)
-
-        # Text: "3.0G / 12.0G"
-        p.setFont(_get_mono_font(8))
-        p.setPen(QColor(TEXT_PRIMARY))
         used_str = f"{self._used_mb / 1024:.1f}G" if self._used_mb >= 1024 else f"{self._used_mb:.0f}M"
         total_str = f"{self._total_mb / 1024:.1f}G" if self._total_mb >= 1024 else f"{self._total_mb:.0f}M"
-        p.drawText(QRectF(0, 0, w, self.height()), Qt.AlignmentFlag.AlignCenter,
-                   f"{used_str} / {total_str}")
 
+        _paint_bar(p, self.width(), 12, pct, QColor(active_theme().colors.gpu),
+                   f"{used_str} / {total_str}")
         p.end()
 
 
@@ -222,6 +246,10 @@ class SectionWidget(QWidget):
     def set_color(self, color: str) -> None:
         self._accent = color
         self._icon_label.setStyleSheet(f"color: {color}; font-size: 12px;")
+
+    def set_icon(self, icon: str) -> None:
+        """Swap the leading glyph (theme-driven art direction)."""
+        self._icon_label.setText(icon)
 
 
 class NetworkProcessRow(QWidget):

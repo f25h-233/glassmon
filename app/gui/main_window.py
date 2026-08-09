@@ -11,10 +11,8 @@ from PySide6.QtGui import (
 )
 
 from app.monitors.base import DataStore, SystemSnapshot
-from app.gui.styles import (
-    QSS_STYLESHEET, BG_DARK, BG_MID, TEXT_PRIMARY, TEXT_SECONDARY, TEXT_DIM,
-    COLOR_CPU, COLOR_GPU, COLOR_MEMORY, COLOR_NETWORK, COLOR_DISK,
-    COLOR_NET_DOWN, COLOR_NET_UP,
+from app.gui.themes import (
+    active_theme, set_active, available, refresh_style,
 )
 from app.gui.widgets import (
     GaugeBar, VramBar, SectionWidget, NetworkProcessRow,
@@ -29,11 +27,13 @@ logger = logging.getLogger(__name__)
 class MonitorWindow(QWidget):
     """The main semi-transparent, always-on-top monitoring overlay."""
 
-    def __init__(self, store: DataStore, window_config: WindowConfig) -> None:
+    def __init__(self, store: DataStore, window_config: WindowConfig,
+                 theme_name: str = "dark") -> None:
         super().__init__()
 
         self._data_store = store
         self._window_config = window_config
+        self._theme_name = theme_name
         self._drag_pos: QPoint | None = None
 
         self._setup_window()
@@ -58,11 +58,59 @@ class MonitorWindow(QWidget):
         self.setMinimumSize(260, 300)
         self.resize(self._window_config.width, 520)
 
-        # Apply stylesheet
-        self.setStyleSheet(QSS_STYLESHEET)
+        # Apply theme (sets active theme + stylesheet)
+        theme = set_active(self._theme_name)
+        self.setStyleSheet(theme.qss)
 
         # Set initial opacity
         self.setWindowOpacity(self._window_config.opacity)
+
+    def _apply_theme(self, name: str) -> None:
+        """Switch the active theme and re-style the whole widget tree."""
+        theme = set_active(name)
+        colors = theme.colors
+        parts = theme.parts
+        self.setStyleSheet(theme.qss)
+
+        # Re-apply static inline styles that bypass the QSS
+        self._scroll_content.setStyleSheet(f"background-color: {colors.bg_dark};")
+        self._net_down_arrow.setStyleSheet(f"color: {colors.net_down}; font-size: 10px;")
+        self._net_up_arrow.setStyleSheet(f"color: {colors.net_up}; font-size: 10px;")
+
+        # Theme-driven glyphs
+        self._title_icon.setText(parts.title_icon)
+        for section, icon in (
+            (self._cpu_section, parts.section_icons[0]),
+            (self._gpu_section, parts.section_icons[1]),
+            (self._mem_section, parts.section_icons[2]),
+            (self._net_section, parts.section_icons[3]),
+            (self._disk_section, parts.section_icons[4]),
+        ):
+            section.set_icon(icon)
+
+        # Section accents were baked into widgets at build time
+        for section, color in (
+            (self._cpu_section, colors.cpu),
+            (self._gpu_section, colors.gpu),
+            (self._mem_section, colors.memory),
+            (self._net_section, colors.network),
+            (self._disk_section, colors.disk),
+        ):
+            section.set_color(color)
+        self._cpu_gauge.set_color(colors.cpu)
+        self._gpu_gauge.set_color(colors.gpu)
+        self._mem_gauge.set_color(colors.memory)
+
+        refresh_style(self)
+        # Rebuilds temp labels / core dots / process rows / disk rows with new palette
+        self._refresh_display()
+
+    def _set_theme(self, name: str) -> None:
+        """Persist the chosen theme and apply it."""
+        cfg = ConfigManager().get()
+        cfg.appearance.theme = name
+        ConfigManager().save()
+        self._apply_theme(name)
 
     def _setup_context_menu(self) -> None:
         """Build right-click context menu."""
@@ -71,6 +119,18 @@ class MonitorWindow(QWidget):
 
     def _show_context_menu(self, pos) -> None:
         menu = QMenu(self)
+
+        # Theme submenu
+        theme_menu = menu.addMenu("Theme")
+        current = active_theme().name
+        for theme in available():
+            action = QAction(theme.display_name, self)
+            action.setCheckable(True)
+            action.setChecked(theme.name == current)
+            action.triggered.connect(lambda checked, n=theme.name: self._set_theme(n))
+            theme_menu.addAction(action)
+
+        menu.addSeparator()
 
         # Opacity submenu
         opacity_menu = menu.addMenu("Opacity")
@@ -127,44 +187,47 @@ class MonitorWindow(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
-        scroll_content = QWidget()
-        scroll_content.setStyleSheet(f"background-color: {BG_DARK};")
-        self._scroll_layout = QVBoxLayout(scroll_content)
+        theme = active_theme()
+        colors = theme.colors
+        icons = theme.parts.section_icons
+        self._scroll_content = QWidget()
+        self._scroll_content.setStyleSheet(f"background-color: {colors.bg_dark};")
+        self._scroll_layout = QVBoxLayout(self._scroll_content)
         self._scroll_layout.setContentsMargins(6, 4, 6, 4)
         self._scroll_layout.setSpacing(2)
 
         # ── CPU Section ──
-        self._cpu_section = SectionWidget("CPU", "🔥", COLOR_CPU)
+        self._cpu_section = SectionWidget("CPU", icons[0], colors.cpu)
         self._cpu_content = self._build_cpu_content()
         self._cpu_section.set_content(self._cpu_content)
         self._scroll_layout.addWidget(self._cpu_section)
 
         # ── GPU Section ──
-        self._gpu_section = SectionWidget("GPU", "🎮", COLOR_GPU)
+        self._gpu_section = SectionWidget("GPU", icons[1], colors.gpu)
         self._gpu_content = self._build_gpu_content()
         self._gpu_section.set_content(self._gpu_content)
         self._scroll_layout.addWidget(self._gpu_section)
 
         # ── Memory Section ──
-        self._mem_section = SectionWidget("Memory", "💾", COLOR_MEMORY)
+        self._mem_section = SectionWidget("Memory", icons[2], colors.memory)
         self._mem_content = self._build_memory_content()
         self._mem_section.set_content(self._mem_content)
         self._scroll_layout.addWidget(self._mem_section)
 
         # ── Network Section ──
-        self._net_section = SectionWidget("Network", "🌐", COLOR_NETWORK)
+        self._net_section = SectionWidget("Network", icons[3], colors.network)
         self._net_content = self._build_network_content()
         self._net_section.set_content(self._net_content)
         self._scroll_layout.addWidget(self._net_section)
 
         # ── Disk Section ──
-        self._disk_section = SectionWidget("Disks", "💿", COLOR_DISK)
+        self._disk_section = SectionWidget("Disks", icons[4], colors.disk)
         self._disk_content = self._build_disk_content()
         self._disk_section.set_content(self._disk_content)
         self._scroll_layout.addWidget(self._disk_section)
 
         self._scroll_layout.addStretch()
-        scroll.setWidget(scroll_content)
+        scroll.setWidget(self._scroll_content)
         main_layout.addWidget(scroll, 1)
 
         # ── Toolbar ──
@@ -179,8 +242,9 @@ class MonitorWindow(QWidget):
         bar_layout.setContentsMargins(10, 0, 6, 0)
         bar_layout.setSpacing(6)
 
-        icon = QLabel("📊")
+        icon = QLabel(active_theme().parts.title_icon)
         icon.setObjectName("titleIcon")
+        self._title_icon = icon
         bar_layout.addWidget(icon)
 
         title = QLabel("SYSTEM MONITOR")
@@ -224,7 +288,7 @@ class MonitorWindow(QWidget):
         layout.setSpacing(2)
 
         # Usage gauge
-        self._cpu_gauge = GaugeBar(COLOR_CPU, height=14)
+        self._cpu_gauge = GaugeBar(active_theme().colors.cpu, height=14)
         layout.addWidget(self._cpu_gauge)
 
         # Details row
@@ -255,7 +319,7 @@ class MonitorWindow(QWidget):
         self._gpu_name_label = self._make_label("N/A", "metricLabel")
         layout.addWidget(self._gpu_name_label)
 
-        self._gpu_gauge = GaugeBar(COLOR_GPU, height=12)
+        self._gpu_gauge = GaugeBar(active_theme().colors.gpu, height=12)
         layout.addWidget(self._gpu_gauge)
 
         detail = QHBoxLayout()
@@ -276,7 +340,7 @@ class MonitorWindow(QWidget):
         layout.setContentsMargins(8, 2, 8, 4)
         layout.setSpacing(2)
 
-        self._mem_gauge = GaugeBar(COLOR_MEMORY, height=14)
+        self._mem_gauge = GaugeBar(active_theme().colors.memory, height=14)
         layout.addWidget(self._mem_gauge)
 
         detail = QHBoxLayout()
@@ -294,18 +358,19 @@ class MonitorWindow(QWidget):
         layout.setSpacing(2)
 
         # Download / Upload rates
+        colors = active_theme().colors
         net_row = QHBoxLayout()
         net_row.setSpacing(12)
 
-        down_label = QLabel("▼")
-        down_label.setStyleSheet(f"color: {COLOR_NET_DOWN}; font-size: 10px;")
-        net_row.addWidget(down_label)
+        self._net_down_arrow = QLabel("▼")
+        self._net_down_arrow.setStyleSheet(f"color: {colors.net_down}; font-size: 10px;")
+        net_row.addWidget(self._net_down_arrow)
         self._net_down_label = self._make_label("--", "metricValue")
         net_row.addWidget(self._net_down_label)
 
-        up_label = QLabel("▲")
-        up_label.setStyleSheet(f"color: {COLOR_NET_UP}; font-size: 10px;")
-        net_row.addWidget(up_label)
+        self._net_up_arrow = QLabel("▲")
+        self._net_up_arrow.setStyleSheet(f"color: {colors.net_up}; font-size: 10px;")
+        net_row.addWidget(self._net_up_arrow)
         self._net_up_label = self._make_label("--", "metricValue")
         net_row.addWidget(self._net_up_label)
 
@@ -357,6 +422,7 @@ class MonitorWindow(QWidget):
             logger.debug(f"Display refresh error: {e}")
 
     def _refresh_cpu(self, snap: SystemSnapshot) -> None:
+        colors = active_theme().colors
         cpu = snap.cpu
         self._cpu_gauge.set_value(cpu.usage_percent)
 
@@ -366,7 +432,7 @@ class MonitorWindow(QWidget):
             self._cpu_temp_label.setStyleSheet(f"color: {color}; font-size: 10px; font-weight: bold;")
         else:
             self._cpu_temp_label.setText("Temp: N/A")
-            self._cpu_temp_label.setStyleSheet(f"color: {TEXT_DIM}; font-size: 10px;")
+            self._cpu_temp_label.setStyleSheet(f"color: {colors.text_dim}; font-size: 10px;")
 
         # Per-core mini indicators
         if cpu.per_core:
@@ -381,11 +447,11 @@ class MonitorWindow(QWidget):
                 dot.setFixedSize(10, 10)
                 # Color gradient from green to red based on usage
                 if core_pct < 30:
-                    c = COLOR_GPU
+                    c = colors.gpu
                 elif core_pct < 70:
-                    c = COLOR_MEMORY
+                    c = colors.memory
                 else:
-                    c = COLOR_NET_UP  # red
+                    c = colors.net_up  # red
                 dot.setStyleSheet(
                     f"background-color: {c}; border-radius: 5px; "
                     f"opacity: {0.4 + core_pct / 100 * 0.6};"
@@ -459,7 +525,7 @@ class MonitorWindow(QWidget):
             disk_row.addWidget(drive_label)
 
             # Usage bar
-            gauge = GaugeBar(COLOR_DISK, height=10)
+            gauge = GaugeBar(active_theme().colors.disk, height=10)
             gauge.set_value(disk.usage_percent)
             disk_row.addWidget(gauge, 1)
 
