@@ -1,43 +1,28 @@
-<div align="center">
+# GlassMon
 
-# 📊 GlassMon
+A frameless, semi-transparent, always-on-top system monitor widget for Windows. Displays CPU, GPU, memory, disk, and network stats in real time. Drag it anywhere, scroll to adjust opacity, collapse sections, or minimize it to the system tray.
 
-**A glassy, semi-transparent system monitor that floats above everything — for Windows.**
+## Features
 
-A frameless, always-on-top desktop widget that shows CPU, GPU, memory, disk and
-network in real time. Drag it anywhere, scroll to change opacity, collapse
-sections, or tuck it into the system tray.
+- **CPU**: overall and per-core usage with color-coded core dots, plus temperature
+- **GPU**: NVIDIA usage, temperature, and VRAM via NVML (hidden automatically when no NVIDIA GPU is present)
+- **Memory**: used/total RAM with live gauge
+- **Network**: real-time download/upload bandwidth and top processes by active connections (Windows IP Helper API)
+- **Disks**: per-drive usage and temperature (SMART / LibreHardwareMonitor)
+- **Window behavior**: frameless, always-on-top, scroll-wheel opacity control (30%–100%), collapsible sections, and saved window position
+- **System tray**: minimize to tray with a live CPU/GPU/MEM/NET tooltip, plus optional Windows auto-start (`HKCU\...\Run`)
 
-</div>
-
----
-
-## ✨ Features
-
-- **CPU** — overall + per-core usage with color-coded core dots, temperature
-- **GPU** — NVIDIA usage / temperature / VRAM via NVML (gracefully hides on machines without one)
-- **Memory** — used/total RAM with live gauge
-- **Network** — real-time ↓/↑ bandwidth + top processes by active connections (Windows IP Helper API)
-- **Disks** — per-drive usage + temperature (SMART / LibreHardwareMonitor)
-- **Semi-transparent, frameless, always-on-top** — scroll over it to adjust opacity (30%–100%)
-- **Drag anywhere** (title bar), collapse any section, restore window position across restarts
-- **System tray** — minimize to tray, live tooltip with CPU/GPU/MEM/NET summary
-- **Windows auto-start** — toggle from the tray or context menu (registry `HKCU\...\Run`)
-- **Dark theme** with custom-painted gauge bars
-
-## 🖥️ Requirements
+## Requirements
 
 | | |
 |---|---|
 | OS | Windows 10 / 11 |
 | Python | 3.10+ |
-| GPU | optional — NVIDIA required only for GPU stats |
+| GPU | Optional (NVIDIA required only for GPU stats) |
 
-Temperature readings are best-effort: LibreHardwareMonitor is used when available,
-falling back to WMI (ACPI / SMART). When nothing is detected, the widget shows `N/A`
-and keeps working.
+Temperature readings use LibreHardwareMonitor when available, falling back to WMI (ACPI / SMART). When no sensor is detected, the widget displays `N/A` and continues running normally.
 
-## 🚀 Getting Started
+## Getting Started
 
 ```bash
 git clone https://github.com/f25h-233/glassmon.git
@@ -47,19 +32,16 @@ python main.py                # normal launch
 python main.py --minimized    # start hidden in the system tray
 ```
 
-**Or just double-click a launcher** — both check Python and install missing
-dependencies automatically, then launch the app. Extra arguments are passed
-through:
+You can also double-click either launcher script, which checks Python, installs missing dependencies, and forwards extra arguments:
 
-- `start.bat` — GUI only, no console window (runs via `pythonw`)
-- `[dev]start.bat` — frontend + console window, logs stream to the terminal
+- `start.bat`: GUI only, no console window (runs via `pythonw`)
+- `[dev]start.bat`: opens with a console window for live log output
 
-> **Optional:** drop `LibreHardwareMonitorLib.dll` into `app/libs/` for more
-> accurate CPU/disk temperature readings via pythonnet.
+Optional: place `LibreHardwareMonitorLib.dll` in `app/libs/` for more accurate CPU and disk temperatures via `pythonnet`.
 
-## ⚙️ Configuration
+## Configuration
 
-All settings live in `config.json` at the project root (loaded on first start):
+Default settings live in `config.json` at the project root:
 
 ```json
 {
@@ -70,10 +52,9 @@ All settings live in `config.json` at the project root (loaded on first start):
 }
 ```
 
-Your window position and opacity are persisted to `%APPDATA%\SystemMonitor\config.json`
-at runtime — the bundled file stays as clean defaults.
+At runtime, window position and opacity are saved to `%APPDATA%\SystemMonitor\config.json` so the bundled `config.json` stays untouched.
 
-## 🧱 Project Layout
+## Project Layout
 
 ```
 glassmon/
@@ -86,10 +67,8 @@ glassmon/
 │   └── utils/              # config manager, auto-start, temperature sensors
 ```
 
-Data flows one-way: each collector polls hardware on its own daemon thread and
-pushes snapshots into a lock-protected `DataStore`; the GUI reads consistent
-snapshots on a 1 s timer. No locking issues, no cross-thread UI access.
+Each collector polls hardware on its own daemon thread and pushes snapshots into a lock-protected `DataStore`; the GUI reads consistent snapshots on a 1 s timer without cross-thread UI access.
 
-## 📜 License
+## License
 
 [MIT](LICENSE)
